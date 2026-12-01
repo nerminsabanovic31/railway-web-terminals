@@ -36,6 +36,35 @@ chown -R "$USERNAME" "$HOME_DIR" 2>/dev/null || true
 
 [ -n "${TZ:-}" ] && [ -f "/usr/share/zoneinfo/$TZ" ] && ln -sf "/usr/share/zoneinfo/$TZ" /etc/localtime
 
+# Optional API keys and tokens from Railway Variables, exported into every login shell (browser, SSH and tmux).
+# Only the login user can read the file.
+ENV_FILE=/etc/profile.d/railway-env.sh
+mkdir -p /etc/profile.d
+: > "$ENV_FILE"
+for v in ANTHROPIC_API_KEY ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN OPENAI_API_KEY GEMINI_API_KEY OPENROUTER_API_KEY GH_TOKEN GITHUB_TOKEN; do
+  eval "val=\${$v:-}"
+  if [ -n "$val" ]; then
+    printf "export %s='%s'\n" "$v" "$(printf '%s' "$val" | sed "s/'/'\\\\''/g")" >> "$ENV_FILE"
+  fi
+done
+chown "$USERNAME" "$ENV_FILE" && chmod 600 "$ENV_FILE"
+if [ -f "$HOME_DIR/.bashrc" ] && ! grep -q railway-env "$HOME_DIR/.bashrc"; then
+  echo '[ -r /etc/profile.d/railway-env.sh ] && . /etc/profile.d/railway-env.sh' >> "$HOME_DIR/.bashrc"
+fi
+
+# Optional: clone GIT_REPO into ~/workspace once (private repos use GH_TOKEN or GITHUB_TOKEN)
+if [ -n "${GIT_REPO:-}" ] && [ ! -d "$HOME_DIR/workspace" ] && command -v git >/dev/null 2>&1; then
+  TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
+  URL="$GIT_REPO"
+  case "$URL" in https://github.com/*) [ -n "$TOKEN" ] && URL="https://x-access-token:$TOKEN@${URL#https://}" ;; esac
+  if sudo -u "$USERNAME" git clone -q "$URL" "$HOME_DIR/workspace" 2>/dev/null; then
+    sudo -u "$USERNAME" git -C "$HOME_DIR/workspace" remote set-url origin "$GIT_REPO"
+    echo "Cloned $GIT_REPO into ~/workspace"
+  else
+    echo "Could not clone GIT_REPO; check the URL and token" >&2
+  fi
+fi
+
 # SSH images only: sshd on port 22 (Railway TCP proxy), same user and password, host keys kept on the volume
 if [ -n "${ENABLE_SSH:-}" ] && [ -x /usr/sbin/sshd ]; then
   mkdir -p /data/ssh /run/sshd

@@ -4,5 +4,6 @@
   Your files in this home folder survive restarts and redeploys.
   tmux keeps your session alive: close the tab and come back any time.
   Over SSH, run  tmux attach -t main  to join the browser session.
-  Coding agents:  claude  |  codex  |  gemini  |  opencode   (sign in with your own account)
+  Coding agents:  claude  |  codex  |  gemini  |  opencode   (sign in, or set API keys in Railway Variables)
+  Also here:  gh  rg  jq  fd  node  npm  python3   Start an agent that keeps running:  tmux new -s agent claude
 

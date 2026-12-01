@@ -53,6 +53,8 @@ NODE_SHA = "4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb"
 SSH_PKGS = {"apt": "openssh-server xz-utils", "apk": "openssh-server", "dnf": "openssh-server",
             "pacman": "openssh", "zypper": "openssh-server"}
 AI_CLIS = "@anthropic-ai/claude-code @openai/codex @google/gemini-cli opencode-ai"
+# Extra tools coding agents use (search, JSON, GitHub CLI); AI boxes are apt based
+AI_APT = "ripgrep jq gh fd-find"
 
 HINT = {"apt": "sudo apt update && sudo apt install -y <package>", "apk": "sudo apk add <package>",
         "dnf": "sudo dnf install -y <package>", "pacman": "sudo pacman -S <package>",
@@ -73,7 +75,8 @@ def build(key):
                 "  tmux keeps your session alive: close the tab and come back any time.\n"
                 + ("  Tools: nmap  sqlmap  ffuf  gobuster  hydra  nikto  john  whatweb  dirb   (wordlists in /usr/share/wordlists)\n" if base == "kali" else "")
                 + ("  Over SSH, run  tmux attach -t main  to join the browser session.\n" if ssh else "")
-                + ("  Coding agents:  claude  |  codex  |  gemini  |  opencode   (sign in with your own account)\n" if ai else "")
+                + ("  Coding agents:  claude  |  codex  |  gemini  |  opencode   (sign in, or set API keys in Railway Variables)\n"
+                   "  Also here:  gh  rg  jq  fd  node  npm  python3   Start an agent that keeps running:  tmux new -s agent claude\n" if ai else "")
                 + "\n")
     if ssh:
         install = install.replace(" tmux ", f" tmux {SSH_PKGS[pm]} ", 1)
@@ -81,16 +84,18 @@ def build(key):
     extra = ""
     if ai:
         label = label.replace(" + SSH", " AI Coding Box")
-        extra = (f"RUN curl -fsSL -o /tmp/node.tar.xz {NODE} \\\n"
+        install = install.replace(" tmux ", f" tmux {AI_APT} ", 1)
+        extra = (f"RUN curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o /tmp/node.tar.xz {NODE} \\\n"
                  f" && echo \"{NODE_SHA}  /tmp/node.tar.xz\" | sha256sum -c - \\\n"
                  " && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 && rm /tmp/node.tar.xz \\\n"
-                 f" && npm install -g {AI_CLIS} && npm cache clean --force\n")
+                 f" && npm install -g {AI_CLIS} && npm cache clean --force \\\n"
+                 " && ln -sf /usr/bin/fdfind /usr/local/bin/fd\n")
     with open(os.path.join(d, "Dockerfile"), "w") as f:
         f.write(f"""FROM {image}
 
 ENV TERMINAL_TITLE="{label}"{chr(10) + "ENV ENABLE_SSH=1" if ssh else ""}
 RUN {install}
-{extra}RUN curl -fsSL -o /usr/local/bin/ttyd {TTYD} \\
+{extra}RUN curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o /usr/local/bin/ttyd {TTYD} \\
  && echo "{TTYD_SHA}  /usr/local/bin/ttyd" | sha256sum -c - \\
  && chmod +x /usr/local/bin/ttyd
 
